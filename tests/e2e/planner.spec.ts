@@ -291,3 +291,86 @@ test.describe("Sugerencias de comida (almuerzo)", () => {
     await expect(page.getByRole("button", { name: primera })).toBeVisible();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Sugerencias de comida al EDITAR una tarea existente
+//
+// El mismo diálogo (TaskDialog) se usa para crear y editar. Las sugerencias
+// deben dispararse en ambos modos: al abrir una tarea cuyo título ya contiene
+// una palabra de comida, y al escribir una palabra de comida sobre una tarea
+// existente. El caso "al abrir" cubre un bug de intermitencia: como el diálogo
+// permanece montado, el estado `title` sobrevive entre aperturas; al reabrir una
+// tarea cuyo título coincide con el último escrito, el título no "cambia" y el
+// efecto de sugerencias antes no volvía a dispararse.
+// ---------------------------------------------------------------------------
+
+/** Crea una tarea con el título dado usando el diálogo de nueva tarea (API mockeada). */
+async function crearTarea(page: Page, titulo: string) {
+  await openNewTaskDialog(page);
+  await titleInput(page).fill(titulo);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Agregar", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+}
+
+/** Abre una tarea existente (por título) en modo edición vía la hoja de preview. */
+async function abrirEnEdicion(page: Page, titulo: string) {
+  await page.getByText(titulo, { exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Editar" }).click();
+  // El diálogo de edición precarga el título de la tarea.
+  await expect(titleInput(page)).toHaveValue(titulo);
+}
+
+test.describe("Sugerencias de comida al editar", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(SUGGESTIONS_API, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ suggestions: MOCK_FAMILIA }),
+      });
+    });
+    await selectProfile(page, ADMIN_PATTERN);
+  });
+
+  test("al reabrir una tarea de comida en modo edición, aparecen las sugerencias sin escribir", async ({
+    page,
+  }) => {
+    // Título único (contiene 'almuerzo') para ubicar exactamente esta tarjeta.
+    const titulo = `Almuerzo E2E ${Date.now()}`;
+    await crearTarea(page, titulo);
+    await abrirEnEdicion(page, titulo);
+
+    // Las sugerencias se muestran SOLO por abrir (sin tocar el texto): este es el
+    // caso que antes fallaba de forma intermitente.
+    await expect(page.getByText("Sugerencias:", { exact: false })).toBeVisible();
+    for (const s of MOCK_FAMILIA) {
+      await expect(page.getByRole("button", { name: s })).toBeVisible();
+    }
+  });
+
+  test("al escribir una palabra de comida sobre una tarea existente, aparecen las sugerencias", async ({
+    page,
+  }) => {
+    // Tarea SIN palabra de comida: al abrir no debe haber sugerencias.
+    const titulo = `Tarea E2E ${Date.now()}`;
+    await crearTarea(page, titulo);
+    await abrirEnEdicion(page, titulo);
+    await expect(page.getByText("Sugerencias:", { exact: false })).not.toBeVisible();
+
+    // Al cambiar el título a una palabra de comida, aparecen los chips…
+    await titleInput(page).fill(ALMUERZO);
+    await expect(page.getByText("Sugerencias:", { exact: false })).toBeVisible();
+    for (const s of MOCK_FAMILIA) {
+      await expect(page.getByRole("button", { name: s })).toBeVisible();
+    }
+
+    // …y al hacer clic en uno, su texto rellena el título.
+    await page.getByRole("button", { name: MOCK_FAMILIA[0] }).click();
+    await expect(titleInput(page)).toHaveValue(MOCK_FAMILIA[0]);
+  });
+});

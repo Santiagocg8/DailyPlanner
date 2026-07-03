@@ -140,6 +140,10 @@ export function TaskDialog({
   // Sugerencias de alimentos: se disparan cuando el título contiene una palabra clave.
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    // Solo consultar con el diálogo abierto. Incluir `open` en las dependencias
+    // hace que las sugerencias se re-evalúen al abrir una tarea a editar aunque
+    // el título no cambie de valor (el estado sobrevive entre aperturas).
+    if (!open) return;
     const keyword = detectFoodKeyword(title);
     if (!keyword) {
       // Limpia sugerencias previas dentro del efecto que consulta la API.
@@ -181,7 +185,7 @@ export function TaskDialog({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [title, personId, people, pantryItems]);
+  }, [open, title, personId, people, pantryItems]);
 
   // Rellenar el formulario al abrir.
   useEffect(() => {
