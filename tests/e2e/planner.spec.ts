@@ -88,7 +88,15 @@ test.describe("Panel de administración", () => {
     await page.getByPlaceholder("Agregar ingrediente…").fill("Espinaca E2E");
     await page.getByRole("button", { name: "Agregar", exact: true }).click();
 
-    await expect(page.getByText("Espinaca E2E")).toBeVisible();
+    await expect(page.getByText("Espinaca E2E", { exact: true }).first()).toBeVisible();
+
+    // Limpieza: elimina el/los ingrediente(s) de prueba (incluye duplicados de
+    // corridas previas) para no dejar basura en la base de datos.
+    const items = page.getByText("Espinaca E2E", { exact: true });
+    for (let n = await items.count(); n > 0; n--) {
+      await items.first().locator("..").getByRole("button", { name: "Eliminar" }).click();
+      await expect(items).toHaveCount(n - 1);
+    }
   });
 
   test("el tab Grupos muestra el input de nuevo grupo", async ({ page }) => {
@@ -304,8 +312,11 @@ test.describe("Sugerencias de comida (almuerzo)", () => {
 // efecto de sugerencias antes no volvía a dispararse.
 // ---------------------------------------------------------------------------
 
-/** Crea una tarea con el título dado usando el diálogo de nueva tarea (API mockeada). */
-async function crearTarea(page: Page, titulo: string) {
+/**
+ * Crea una tarea con el título dado usando el diálogo de nueva tarea (API mockeada).
+ * Registra el título en `registro` para que el `afterEach` la elimine después.
+ */
+async function crearTarea(page: Page, titulo: string, registro: string[]) {
   await openNewTaskDialog(page);
   await titleInput(page).fill(titulo);
   await page
@@ -313,6 +324,7 @@ async function crearTarea(page: Page, titulo: string) {
     .getByRole("button", { name: "Agregar", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
+  registro.push(titulo);
 }
 
 /** Abre una tarea existente (por título) en modo edición vía la hoja de preview. */
@@ -325,7 +337,30 @@ async function abrirEnEdicion(page: Page, titulo: string) {
   await expect(titleInput(page)).toHaveValue(titulo);
 }
 
+/**
+ * Elimina una tarea (por título) usando el flujo de la UI: abre la hoja de
+ * preview → "Eliminar" → confirma en el modal. Idempotente: si la tarea ya no
+ * existe, no hace nada. Deja la base de datos limpia tras cada test.
+ */
+async function eliminarTarea(page: Page, titulo: string) {
+  const item = page.getByText(titulo, { exact: true });
+  if ((await item.count()) === 0) return;
+  await item.first().click();
+  // Hoja de preview → botón Eliminar (abre el modal de confirmación).
+  await page.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+  // Modal de confirmación (se distingue por su texto) → confirmar Eliminar.
+  await page
+    .getByRole("dialog")
+    .filter({ hasText: "¿Estás seguro" })
+    .getByRole("button", { name: "Eliminar" })
+    .click();
+  await expect(page.getByText(titulo, { exact: true })).toHaveCount(0);
+}
+
 test.describe("Sugerencias de comida al editar", () => {
+  // Títulos creados en cada test; el afterEach los elimina para no dejar basura.
+  const tareasCreadas: string[] = [];
+
   test.beforeEach(async ({ page }) => {
     await page.route(SUGGESTIONS_API, async (route) => {
       await route.fulfill({
@@ -337,12 +372,21 @@ test.describe("Sugerencias de comida al editar", () => {
     await selectProfile(page, ADMIN_PATTERN);
   });
 
+  test.afterEach(async ({ page }) => {
+    // Cierra cualquier diálogo abierto (p. ej. el editor) para ver las tarjetas.
+    await page.keyboard.press("Escape");
+    for (const titulo of tareasCreadas) {
+      await eliminarTarea(page, titulo);
+    }
+    tareasCreadas.length = 0;
+  });
+
   test("al reabrir una tarea de comida en modo edición, aparecen las sugerencias sin escribir", async ({
     page,
   }) => {
     // Título único (contiene 'almuerzo') para ubicar exactamente esta tarjeta.
     const titulo = `Almuerzo E2E ${Date.now()}`;
-    await crearTarea(page, titulo);
+    await crearTarea(page, titulo, tareasCreadas);
     await abrirEnEdicion(page, titulo);
 
     // Las sugerencias se muestran SOLO por abrir (sin tocar el texto): este es el
@@ -358,7 +402,7 @@ test.describe("Sugerencias de comida al editar", () => {
   }) => {
     // Tarea SIN palabra de comida: al abrir no debe haber sugerencias.
     const titulo = `Tarea E2E ${Date.now()}`;
-    await crearTarea(page, titulo);
+    await crearTarea(page, titulo, tareasCreadas);
     await abrirEnEdicion(page, titulo);
     await expect(page.getByText("Sugerencias:", { exact: false })).not.toBeVisible();
 
