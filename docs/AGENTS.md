@@ -32,6 +32,9 @@ Siempre:
 - Pasar el acceso a datos por la capa de servicios (`/src/services`), nunca importar Supabase desde un componente.
 - Agregar o actualizar tests para el código que cambies, aunque no se pida.
 
+Cambios de base de datos:
+- Se entregan como una **migración específica** en `supabase/migrations/NNNN_descripcion.sql` con **solo el SQL de ese cambio** (nunca el `schema.sql` completo). Actualizar además `schema.sql` (baseline). Detalle → ./docs/ARCHITECTURE.md.
+
 Pregunta antes de:
 - Agregar dependencias nuevas.
 - Crear archivos o carpetas de nivel superior en `/src`.

@@ -23,6 +23,8 @@ export interface Task {
   person_id: string | null;
   category_id: string | null;
   status: TaskStatus;
+  /** Agrupa las ocurrencias de una tarea recurrente; null si es una tarea suelta. */
+  series_id?: string | null;
   created_at: string;
 }
 

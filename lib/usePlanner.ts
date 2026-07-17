@@ -21,6 +21,13 @@ export function usePlanner() {
   // StrictMode se ejecutan dos veces y duplicarían datos).
   const localRef = useRef<PlannerData>({ people: [], categories: [], tasks: [] });
 
+  // Espejo del estado `tasks` para leer la lista actual dentro de mutaciones
+  // sin recrearlas por cada cambio (usado por updateTaskSeries en ambos modos).
+  const tasksRef = useRef<Task[]>([]);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
+
   // --- Carga inicial + suscripción a cambios ---
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +118,51 @@ export function usePlanner() {
     [commitLocal]
   );
 
+  /**
+   * Actualiza una tarea y todas las ocurrencias FUTURAS de su misma serie
+   * ("esta y las siguientes"). Los campos escalares (título, notas, duración,
+   * persona, grupo) se copian tal cual; las fechas se desplazan por el mismo
+   * delta temporal entre la hora/fecha original de la tarea editada y la nueva.
+   * El `status` de cada ocurrencia se respeta (no se propaga).
+   */
+  const updateTaskSeries = useCallback(
+    async (seriesId: string, anchor: Task, input: TaskInput) => {
+      const deltaMs =
+        new Date(input.scheduled_at).getTime() - new Date(anchor.scheduled_at).getTime();
+      const shifted = (iso: string) =>
+        new Date(new Date(iso).getTime() + deltaMs).toISOString();
+      const scalar = {
+        title: input.title,
+        notes: input.notes,
+        duration_min: input.duration_min,
+        person_id: input.person_id,
+        category_id: input.category_id,
+      };
+      const afectadas = tasksRef.current.filter(
+        (t) => t.series_id === seriesId && t.scheduled_at >= anchor.scheduled_at
+      );
+
+      if (supabase) {
+        for (const t of afectadas) {
+          await supabase
+            .from("tasks")
+            .update({ ...scalar, scheduled_at: shifted(t.scheduled_at) })
+            .eq("id", t.id);
+        }
+        return;
+      }
+      const cur = localRef.current;
+      const ids = new Set(afectadas.map((t) => t.id));
+      commitLocal({
+        ...cur,
+        tasks: cur.tasks.map((t) =>
+          ids.has(t.id) ? { ...t, ...scalar, scheduled_at: shifted(t.scheduled_at) } : t
+        ),
+      });
+    },
+    [commitLocal]
+  );
+
   const deleteTask = useCallback(
     async (id: string) => {
       if (supabase) {
@@ -119,6 +171,28 @@ export function usePlanner() {
       }
       const cur = localRef.current;
       commitLocal({ ...cur, tasks: cur.tasks.filter((t) => t.id !== id) });
+    },
+    [commitLocal]
+  );
+
+  /**
+   * Elimina una tarea y todas las ocurrencias FUTURAS de su misma serie
+   * ("esta y las siguientes"). Las ocurrencias pasadas se conservan.
+   */
+  const deleteTaskSeries = useCallback(
+    async (seriesId: string, anchor: Task) => {
+      const afectadas = tasksRef.current.filter(
+        (t) => t.series_id === seriesId && t.scheduled_at >= anchor.scheduled_at
+      );
+      if (supabase) {
+        for (const t of afectadas) {
+          await supabase.from("tasks").delete().eq("id", t.id);
+        }
+        return;
+      }
+      const cur = localRef.current;
+      const ids = new Set(afectadas.map((t) => t.id));
+      commitLocal({ ...cur, tasks: cur.tasks.filter((t) => !ids.has(t.id)) });
     },
     [commitLocal]
   );
@@ -220,7 +294,9 @@ export function usePlanner() {
     isRealtime: isSupabaseEnabled,
     createTask,
     updateTask,
+    updateTaskSeries,
     deleteTask,
+    deleteTaskSeries,
     createPerson,
     updatePerson,
     deletePerson,
