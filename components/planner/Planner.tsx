@@ -36,6 +36,8 @@ export function Planner() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [previewTask, setPreviewTask] = useState<Task | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Edición pendiente de una tarea de serie: se pregunta el alcance antes de guardar.
+  const [pendingEdit, setPendingEdit] = useState<{ input: TaskInput; task: Task } | null>(null);
 
   // Reloj que actualiza "ahora" cada minuto (mueve la línea y la tarea activa).
   useEffect(() => {
@@ -72,8 +74,33 @@ export function Planner() {
   }
 
   function handleSave(input: TaskInput, id?: string) {
-    if (id) planner.updateTask(id, input);
-    else planner.createTask(input);
+    if (!id) {
+      planner.createTask(input);
+      return;
+    }
+    const orig = tasks.find((t) => t.id === id);
+    // Si la tarea pertenece a una serie con más de una ocurrencia, preguntamos
+    // el alcance (solo esta / esta y las siguientes) antes de aplicar.
+    const hermanas = orig?.series_id
+      ? tasks.filter((t) => t.series_id === orig.series_id).length
+      : 0;
+    if (orig?.series_id && hermanas > 1) {
+      setPendingEdit({ input, task: orig });
+      return;
+    }
+    planner.updateTask(id, input);
+  }
+
+  function applyEditSingle() {
+    if (pendingEdit) planner.updateTask(pendingEdit.task.id, pendingEdit.input);
+    setPendingEdit(null);
+  }
+
+  function applyEditFollowing() {
+    if (pendingEdit?.task.series_id) {
+      planner.updateTaskSeries(pendingEdit.task.series_id, pendingEdit.task, pendingEdit.input);
+    }
+    setPendingEdit(null);
   }
 
   function toggleDone(t: Task) {
@@ -98,6 +125,16 @@ export function Planner() {
     setConfirmDeleteId(null);
   }
 
+  function confirmDeleteFollowing() {
+    const t = confirmDeleteId ? tasks.find((x) => x.id === confirmDeleteId) : null;
+    if (t?.series_id) {
+      planner.deleteTaskSeries(t.series_id, t);
+      if (previewTask?.id === t.id) setPreviewTask(null);
+      if (editing?.id === t.id) setDialogOpen(false);
+    }
+    setConfirmDeleteId(null);
+  }
+
   // Esperar a saber si hay perfil elegido.
   if (!me.ready || loading) {
     return (
@@ -111,6 +148,12 @@ export function Planner() {
   if ((!me.personId || !currentPerson) && people.length > 0) {
     return <PersonPicker people={people} onChoose={me.choose} />;
   }
+
+  // Tarea pendiente de borrar y si forma parte de una serie con más ocurrencias.
+  const deletingTask = confirmDeleteId ? tasks.find((t) => t.id === confirmDeleteId) : null;
+  const deletingIsSeries =
+    !!deletingTask?.series_id &&
+    tasks.filter((t) => t.series_id === deletingTask.series_id).length > 1;
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -286,17 +329,57 @@ export function Planner() {
       <Modal
         open={confirmDeleteId !== null}
         onClose={() => setConfirmDeleteId(null)}
-        title="Eliminar tarea"
+        title={deletingIsSeries ? "Eliminar tarea recurrente" : "Eliminar tarea"}
+      >
+        {deletingIsSeries ? (
+          <>
+            <p className="text-sm text-[var(--muted)] mb-6">
+              Esta tarea se repite. ¿Qué tareas quieres eliminar? Esta acción no se puede deshacer.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={confirmDeleteFollowing}>
+                Esta y las siguientes
+              </Button>
+              <Button variant="outline" onClick={confirmDelete}>
+                Solo esta tarea
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+                Cancelar
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-[var(--muted)] mb-6">
+              ¿Estás seguro que deseas eliminar esta tarea? Esta acción no se puede deshacer.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>
+                Cancelar
+              </Button>
+              <Button variant="danger" onClick={confirmDelete}>
+                Eliminar
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      <Modal
+        open={pendingEdit !== null}
+        onClose={() => setPendingEdit(null)}
+        title="Editar tarea recurrente"
       >
         <p className="text-sm text-[var(--muted)] mb-6">
-          ¿Estás seguro que deseas eliminar esta tarea? Esta acción no se puede deshacer.
+          Esta tarea se repite. ¿A qué tareas quieres aplicar los cambios?
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>
-            Cancelar
+        <div className="flex flex-col gap-2">
+          <Button onClick={applyEditFollowing}>Esta y las siguientes</Button>
+          <Button variant="outline" onClick={applyEditSingle}>
+            Solo esta tarea
           </Button>
-          <Button variant="danger" onClick={confirmDelete}>
-            Eliminar
+          <Button variant="ghost" onClick={() => setPendingEdit(null)}>
+            Cancelar
           </Button>
         </div>
       </Modal>

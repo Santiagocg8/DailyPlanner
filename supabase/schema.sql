@@ -34,10 +34,12 @@ create table if not exists public.tasks (
   person_id uuid references public.people(id) on delete set null,
   category_id uuid references public.categories(id) on delete set null,
   status text not null default 'pending' check (status in ('pending','done','postponed')),
+  series_id uuid, -- agrupa las ocurrencias de una tarea recurrente (editar/serie); null = tarea suelta
   created_at timestamptz not null default now()
 );
 
 create index if not exists tasks_scheduled_at_idx on public.tasks (scheduled_at);
+create index if not exists tasks_series_id_idx on public.tasks (series_id);
 
 -- Realtime: notificar cambios en tasks/people/categories --------------------
 alter publication supabase_realtime add table public.tasks;

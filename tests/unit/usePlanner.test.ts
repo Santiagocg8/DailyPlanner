@@ -133,6 +133,139 @@ describe("usePlanner (modo local)", () => {
     });
   });
 
+  describe("updateTaskSeries (series recurrentes)", () => {
+    /** Crea 3 ocurrencias de una serie (mismo series_id) + una tarea ajena. */
+    async function crearSerie(result: { current: ReturnType<typeof usePlanner> }) {
+      await act(async () => {
+        for (const iso of [
+          "2024-06-10T08:00:00.000Z",
+          "2024-06-17T08:00:00.000Z",
+          "2024-06-24T08:00:00.000Z",
+        ]) {
+          await result.current.createTask({
+            title: "Yoga",
+            notes: null,
+            scheduled_at: iso,
+            duration_min: 30,
+            person_id: null,
+            category_id: null,
+            status: "pending",
+            series_id: "serie-1",
+          });
+        }
+        await result.current.createTask({
+          title: "Ajena",
+          notes: null,
+          scheduled_at: "2024-06-17T08:00:00.000Z",
+          duration_min: 30,
+          person_id: null,
+          category_id: null,
+          status: "pending",
+          series_id: "otra-serie",
+        });
+      });
+    }
+
+    it("aplica el cambio a la ocurrencia editada y a las siguientes, no a las pasadas", async () => {
+      const { result } = renderHook(() => usePlanner());
+      await crearSerie(result);
+
+      const anchor = result.current.tasks.find(
+        (t) => t.series_id === "serie-1" && t.scheduled_at === "2024-06-17T08:00:00.000Z"
+      )!;
+
+      await act(async () => {
+        // Nueva hora 09:30 (delta +1h30m) y nuevo título.
+        await result.current.updateTaskSeries("serie-1", anchor, {
+          title: "Pilates",
+          notes: null,
+          scheduled_at: "2024-06-17T09:30:00.000Z",
+          duration_min: 45,
+          person_id: null,
+          category_id: null,
+          status: "pending",
+        });
+      });
+
+      const byDate = (iso: string) =>
+        result.current.tasks.find((t) => t.series_id === "serie-1" && t.title === "Pilates" && t.scheduled_at === iso);
+
+      // Pasada: intacta.
+      const pasada = result.current.tasks.find((t) => t.scheduled_at === "2024-06-10T08:00:00.000Z")!;
+      expect(pasada.title).toBe("Yoga");
+      expect(pasada.duration_min).toBe(30);
+
+      // Editada y siguiente: título + duración nuevos y fecha desplazada +1h30m.
+      expect(byDate("2024-06-17T09:30:00.000Z")).toBeTruthy();
+      expect(byDate("2024-06-24T09:30:00.000Z")).toBeTruthy();
+      expect(byDate("2024-06-24T09:30:00.000Z")!.duration_min).toBe(45);
+
+      // Serie ajena: intacta.
+      expect(result.current.tasks.find((t) => t.series_id === "otra-serie")!.title).toBe("Ajena");
+    });
+
+    it("no propaga el status individual de cada ocurrencia", async () => {
+      const { result } = renderHook(() => usePlanner());
+      await crearSerie(result);
+
+      // Marca la 3ª como completada antes de editar la serie.
+      const tercera = result.current.tasks.find(
+        (t) => t.series_id === "serie-1" && t.scheduled_at === "2024-06-24T08:00:00.000Z"
+      )!;
+      await act(async () => {
+        await result.current.updateTask(tercera.id, { status: "done" });
+      });
+
+      const anchor = result.current.tasks.find(
+        (t) => t.series_id === "serie-1" && t.scheduled_at === "2024-06-17T08:00:00.000Z"
+      )!;
+      await act(async () => {
+        await result.current.updateTaskSeries("serie-1", anchor, {
+          title: "Pilates",
+          notes: null,
+          scheduled_at: "2024-06-17T08:00:00.000Z", // sin cambio de hora
+          duration_min: 30,
+          person_id: null,
+          category_id: null,
+          status: "pending",
+        });
+      });
+
+      // La 3ª conserva su status "done" pese a editar la serie.
+      const terceraDespues = result.current.tasks.find((t) => t.id === tercera.id)!;
+      expect(terceraDespues.status).toBe("done");
+      expect(terceraDespues.title).toBe("Pilates");
+    });
+
+    it("deleteTaskSeries elimina la ocurrencia y las siguientes, conserva las pasadas", async () => {
+      const { result } = renderHook(() => usePlanner());
+      await crearSerie(result);
+      const totalAntes = result.current.tasks.length;
+
+      const anchor = result.current.tasks.find(
+        (t) => t.series_id === "serie-1" && t.scheduled_at === "2024-06-17T08:00:00.000Z"
+      )!;
+
+      await act(async () => {
+        await result.current.deleteTaskSeries("serie-1", anchor);
+      });
+
+      // Se eliminan la 2ª y 3ª (2 tareas).
+      expect(result.current.tasks).toHaveLength(totalAntes - 2);
+      // La pasada (1ª) y la serie ajena permanecen.
+      expect(
+        result.current.tasks.some((t) => t.scheduled_at === "2024-06-10T08:00:00.000Z")
+      ).toBe(true);
+      expect(result.current.tasks.some((t) => t.series_id === "otra-serie")).toBe(true);
+      // No queda ninguna ocurrencia de serie-1 en o después del ancla.
+      expect(
+        result.current.tasks.some(
+          (t) => t.series_id === "serie-1" && t.scheduled_at >= "2024-06-17T08:00:00.000Z"
+        )
+      ).toBe(false);
+    });
+  });
+
   describe("people", () => {
     it("createPerson agrega una persona", async () => {
       const { result } = renderHook(() => usePlanner());

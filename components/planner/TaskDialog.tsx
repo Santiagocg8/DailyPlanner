@@ -8,6 +8,7 @@ import { DrumPicker } from "@/components/ui/DrumPicker";
 import type { Category, PantryItem, Person, Task, TaskInput } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ALICIA_PROFILE } from "@/lib/pantry";
+import { newId } from "@/lib/localStore";
 
 interface TaskDialogProps {
   open: boolean;
@@ -236,14 +237,25 @@ export function TaskDialog({
     };
 
     if (!task && recurring && recurDays.length > 0 && recurUntil) {
+      // Todas las ocurrencias comparten un mismo series_id para poder editarlas
+      // luego como serie ("esta y las siguientes").
+      const seriesId = newId();
       for (const d of generateRecurDates(date, recurUntil, recurDays)) {
         d.setHours(hour, minute, 0, 0);
-        onSave({ ...base, scheduled_at: d.toISOString(), status: "pending" });
+        onSave({ ...base, scheduled_at: d.toISOString(), status: "pending", series_id: seriesId });
       }
     } else {
       const [y, mo, da] = date.split("-").map(Number);
       const scheduled = new Date(y, mo - 1, da, hour, minute, 0, 0);
-      onSave({ ...base, scheduled_at: scheduled.toISOString(), status: task?.status ?? "pending" }, task?.id);
+      onSave(
+        {
+          ...base,
+          scheduled_at: scheduled.toISOString(),
+          status: task?.status ?? "pending",
+          series_id: task?.series_id ?? null,
+        },
+        task?.id
+      );
     }
     onClose();
   }

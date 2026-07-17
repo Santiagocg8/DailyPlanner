@@ -25,6 +25,32 @@ const h = vi.hoisted(() => {
         person_id: "p1",
         category_id: "c1",
         status: "pending",
+        series_id: null,
+        created_at: "",
+      },
+      // Serie recurrente "s1" con dos ocurrencias (para updateTaskSeries).
+      {
+        id: "t2",
+        title: "Yoga",
+        notes: null,
+        scheduled_at: "2026-03-02T08:00:00.000Z",
+        duration_min: 30,
+        person_id: "p1",
+        category_id: "c1",
+        status: "pending",
+        series_id: "s1",
+        created_at: "",
+      },
+      {
+        id: "t3",
+        title: "Yoga",
+        notes: null,
+        scheduled_at: "2026-03-09T08:00:00.000Z",
+        duration_min: 30,
+        person_id: "p1",
+        category_id: "c1",
+        status: "pending",
+        series_id: "s1",
         created_at: "",
       },
     ],
@@ -98,7 +124,7 @@ describe("usePlanner (modo Supabase)", () => {
 
     expect(result.current.people[0].name).toBe("Santi");
     expect(result.current.categories[0].name).toBe("Casa");
-    expect(result.current.tasks).toHaveLength(1);
+    expect(result.current.tasks).toHaveLength(3);
     expect(result.current.isRealtime).toBe(true);
   });
 
@@ -154,6 +180,33 @@ describe("usePlanner (modo Supabase)", () => {
     );
   });
 
+  it("updateTaskSeries actualiza cada ocurrencia futura por id, no las pasadas", async () => {
+    const { result } = await mountReady();
+    const anchor = result.current.tasks.find((t) => t.id === "t2")!;
+
+    await act(async () => {
+      await result.current.updateTaskSeries("s1", anchor, {
+        title: "Pilates",
+        notes: null,
+        scheduled_at: "2026-03-02T09:00:00.000Z", // +1h
+        duration_min: 45,
+        person_id: "p1",
+        category_id: "c1",
+        status: "pending",
+      });
+    });
+
+    const updates = h.ops.filter((o) => o.op === "update" && o.table === "tasks");
+    // Una actualización por cada ocurrencia de la serie (t2 y t3), ninguna sobre t1.
+    expect(updates.map((o) => o.val).sort()).toEqual(["t2", "t3"]);
+    expect(updates.some((o) => o.val === "t1")).toBe(false);
+    // El status individual no se propaga; la fecha se desplaza por el delta.
+    const t3Update = updates.find((o) => o.val === "t3")!;
+    expect(t3Update.patch).not.toHaveProperty("status");
+    expect(t3Update.patch!.scheduled_at).toBe("2026-03-09T09:00:00.000Z");
+    expect(t3Update.patch!.title).toBe("Pilates");
+  });
+
   it("deleteTask elimina por id en tasks", async () => {
     const { result } = await mountReady();
 
@@ -164,6 +217,19 @@ describe("usePlanner (modo Supabase)", () => {
     expect(h.ops).toContainEqual(
       expect.objectContaining({ op: "delete", table: "tasks", col: "id", val: "t1" })
     );
+  });
+
+  it("deleteTaskSeries elimina cada ocurrencia futura por id, no las pasadas", async () => {
+    const { result } = await mountReady();
+    const anchor = result.current.tasks.find((t) => t.id === "t2")!;
+
+    await act(async () => {
+      await result.current.deleteTaskSeries("s1", anchor);
+    });
+
+    const deletes = h.ops.filter((o) => o.op === "delete" && o.table === "tasks");
+    expect(deletes.map((o) => o.val).sort()).toEqual(["t2", "t3"]);
+    expect(deletes.some((o) => o.val === "t1")).toBe(false);
   });
 
   it("createPerson / updatePerson / deletePerson operan sobre people", async () => {

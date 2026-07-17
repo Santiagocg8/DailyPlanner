@@ -163,8 +163,32 @@ const channelId = useRef(`pantry-changes-${Math.random().toString(36).slice(2)}`
 |---|---|---|
 | `people` | `id`, `name`, `color`, `avatar_emoji`, `is_admin` | — |
 | `categories` | `id`, `name`, `color` | Grupos de tareas |
-| `tasks` | `id`, `title`, `scheduled_at`, `duration_min`, `person_id`, `category_id`, `status`, `notes` | `status`: pending / done / postponed |
+| `tasks` | `id`, `title`, `scheduled_at`, `duration_min`, `person_id`, `category_id`, `status`, `notes`, `series_id` | `status`: pending / done / postponed. `series_id` agrupa las ocurrencias de una tarea recurrente (null = tarea suelta) |
 | `pantry_items` | `id`, `name`, `is_baby_safe`, `is_fruit` | Despensa |
+
+---
+
+## Base de datos: esquema y migraciones
+
+Todo el SQL vive en `supabase/`:
+
+```
+supabase/
+├── schema.sql              # Baseline completo: recrea la BD desde cero (instalación nueva)
+└── migrations/
+    └── 0001_add_series_id_to_tasks.sql   # Cambios incrementales, uno por archivo
+```
+
+- **`schema.sql`** refleja siempre el **estado final** del esquema. Se ejecuta una sola vez al aprovisionar un proyecto Supabase nuevo.
+- **`migrations/NNNN_descripcion.sql`** contiene cada cambio incremental sobre una BD **ya existente**, numerado de forma correlativa (`0001_`, `0002_`, …) y con nombre descriptivo en `snake_case`.
+
+**Reglas para cambios de esquema (obligatorio):**
+
+1. Cuando un cambio toque la base de datos, **entrega al usuario únicamente el SQL específico de ese cambio** (el archivo de migración), **nunca el `schema.sql` completo**. El usuario ejecuta solo esa migración en el SQL Editor de Supabase.
+2. Crea un archivo nuevo en `supabase/migrations/` con el siguiente número correlativo. No edites migraciones ya existentes.
+3. Actualiza también `schema.sql` para que el baseline siga reflejando el estado final (las instalaciones nuevas no aplican migraciones).
+4. Las migraciones deben ser **idempotentes** (`add column if not exists`, `create index if not exists`, etc.) para poder correrse sin miedo más de una vez.
+5. Refleja el cambio en `lib/types.ts` y en la tabla de "Tablas Supabase" de este documento.
 
 ---
 
