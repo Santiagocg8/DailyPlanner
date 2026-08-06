@@ -90,3 +90,61 @@ export function timelineHours(): number[] {
   for (let h = DAY_START_HOUR; h <= DAY_END_HOUR; h++) hours.push(h);
   return hours;
 }
+
+/** Convierte un Date a clave de día local (yyyy-MM-dd), como espera <input type="date">. */
+export function toDateKey(d: Date): string {
+  return format(d, "yyyy-MM-dd");
+}
+
+/**
+ * Convierte una clave yyyy-MM-dd a Date en la zona horaria local. `new Date(key)`
+ * la interpretaría como UTC y correría el día en husos negativos.
+ */
+export function parseDateKey(key: string): Date {
+  const [y, mo, da] = key.split("-").map(Number);
+  return new Date(y, mo - 1, da);
+}
+
+/** Periodo de pago: del 1 al 15, o del 16 al último día del mes. */
+export interface Fortnight {
+  start: Date;
+  end: Date;
+}
+
+/** Quincena que contiene la fecha. */
+export function fortnightFor(date: Date): Fortnight {
+  const y = date.getFullYear();
+  const m = date.getMonth();
+  if (date.getDate() <= 15) {
+    return { start: new Date(y, m, 1), end: new Date(y, m, 15) };
+  }
+  // El día 0 del mes siguiente es el último del actual: resuelve 28/29/30/31.
+  return { start: new Date(y, m, 16), end: new Date(y, m + 1, 0) };
+}
+
+/** Quincena desplazada N posiciones (negativo hacia atrás); cruza mes y año. */
+export function shiftFortnight(f: Fortnight, delta: number): Fortnight {
+  const isSecond = f.start.getDate() > 15;
+  const index = f.start.getFullYear() * 24 + f.start.getMonth() * 2 + (isSecond ? 1 : 0) + delta;
+  const year = Math.floor(index / 24);
+  const rest = index - year * 24;
+  const month = Math.floor(rest / 2);
+  if (rest % 2 === 1) {
+    return { start: new Date(year, month, 16), end: new Date(year, month + 1, 0) };
+  }
+  return { start: new Date(year, month, 1), end: new Date(year, month, 15) };
+}
+
+/** Etiqueta de una quincena, ej. "1 – 15 de agosto 2026". */
+export function fortnightLabel(f: Fortnight): string {
+  return `${f.start.getDate()} – ${f.end.getDate()} de ${format(f.start, "MMMM yyyy", { locale: es })}`;
+}
+
+/** Formatea una duración en minutos como "1 h 30 min". */
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h && m) return `${h} h ${m} min`;
+  if (h) return `${h} h`;
+  return `${m} min`;
+}

@@ -69,6 +69,42 @@ alter publication supabase_realtime add table public.pantry_items;
 alter table public.pantry_items enable row level security;
 create policy "open pantry" on public.pantry_items for all using (true) with check (true);
 
+-- Horas extras (registro por día y liquidaciones por quincena) --------------
+-- Registro único de la empleada: no lleva persona asociada y todo va en horas.
+create table if not exists public.overtime_settlements (
+  id uuid primary key default gen_random_uuid(),
+  period_start date not null,
+  period_end date not null,
+  total_hours int not null default 0,
+  settled_by uuid references public.people(id) on delete set null,
+  settled_at timestamptz not null default now()
+);
+
+create table if not exists public.overtime_entries (
+  id uuid primary key default gen_random_uuid(),
+  worked_on date not null,
+  hours int not null check (hours > 0),
+  notes text,
+  -- null = pendiente de pago; se arrastra a la quincena siguiente.
+  settlement_id uuid references public.overtime_settlements(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists overtime_entries_worked_on_idx
+  on public.overtime_entries (worked_on);
+create index if not exists overtime_entries_settlement_idx
+  on public.overtime_entries (settlement_id);
+create index if not exists overtime_settlements_period_idx
+  on public.overtime_settlements (period_start);
+
+alter publication supabase_realtime add table public.overtime_settlements;
+alter publication supabase_realtime add table public.overtime_entries;
+
+alter table public.overtime_settlements enable row level security;
+alter table public.overtime_entries enable row level security;
+create policy "open overtime settlements" on public.overtime_settlements for all using (true) with check (true);
+create policy "open overtime entries"     on public.overtime_entries     for all using (true) with check (true);
+
 -- Datos iniciales -----------------------------------------------------------
 insert into public.people (name, color, avatar_emoji, is_admin) values
   ('Mamá',     '#ec4899', '👩', false),

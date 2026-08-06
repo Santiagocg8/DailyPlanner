@@ -3,8 +3,8 @@
 > **Métricas vivas.** Generado automáticamente por `scripts/update-status.mjs`.
 > No editar a mano: corre `npm run status` para regenerar.
 
-**Última actualización:** 2026-06-30 02:21 UTC  
-**Branch:** `main` · **Commit:** `a18ee1c` (2026-06-29)
+**Última actualización:** 2026-08-06 01:39 UTC  
+**Branch:** `main` · **Commit:** `5d9a741` (2026-07-16)
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Métrica | Valor |
 |---|---|
-| Líneas de código (sin tests) | **3,468** |
-| Archivos totales | **43** |
-| Tests | **118** |
-| Cobertura (líneas) | **100%** 🟢 |
+| Líneas de código (sin tests) | **5,212** |
+| Archivos totales | **55** |
+| Tests | **199** |
+| Cobertura (líneas) | **98.82%** 🟢 |
 | Dependencias (prod) | **10** |
-| Commits | **24** |
+| Commits | **33** |
 
 ---
 
@@ -25,36 +25,36 @@
 
 | Tipo | Archivos | Líneas |
 |---|--:|--:|
-| TypeScript (.ts) | 14 | 854 |
-| React (.tsx) | 16 | 2,462 |
-| Tests (.test.*) | 11 | 1,602 |
+| TypeScript (.ts) | 16 | 1,317 |
+| React (.tsx) | 18 | 3,511 |
+| Tests (.test.*) | 15 | 2,881 |
 | Estilos (.css) | 1 | 69 |
-| SQL (.sql) | 1 | 83 |
-| **Total** | **43** | **5,070** |
+| SQL (.sql) | 5 | 315 |
+| **Total** | **55** | **8,093** |
 
 ### Estructura
 
 | Categoría | Cantidad |
 |---|--:|
-| Componentes React | 13 |
-| Hooks (`use*`) | 3 |
+| Componentes React | 14 |
+| Hooks (`use*`) | 4 |
 | Rutas API | 1 |
-| Módulos en `lib/` | 9 |
+| Módulos en `lib/` | 11 |
 
 ---
 
 ## 🧪 Tests & Cobertura
 
-**118/118 tests** en 11 archivos (38 suites) · ✅ todos pasando
+**199/199 tests** en 15 archivos (56 suites) · ✅ todos pasando
 
 | Métrica | % | |
 |---|--:|---|
-| Líneas | 100% | `████████████████████` 🟢 |
-| Statements | 97.08% | `███████████████████░` 🟢 |
-| Funciones | 96.66% | `███████████████████░` 🟢 |
-| Ramas | 94.54% | `███████████████████░` 🟢 |
+| Líneas | 98.82% | `████████████████████` 🟢 |
+| Statements | 96.8% | `███████████████████░` 🟢 |
+| Funciones | 96.49% | `███████████████████░` 🟢 |
+| Ramas | 93.72% | `███████████████████░` 🟢 |
 
-_255/255 líneas cubiertas._
+_505/511 líneas cubiertas._
 
 ---
 
@@ -107,10 +107,10 @@ _255/255 líneas cubiertas._
 
 | Métrica | Valor |
 |---|---|
-| Commits | 24 |
+| Commits | 33 |
 | Contribuidores | 3 |
 | Branch actual | `main` |
-| Último commit | 2026-06-29 (`a18ee1c`) |
+| Último commit | 2026-07-16 (`5d9a741`) |
 
 ---
 

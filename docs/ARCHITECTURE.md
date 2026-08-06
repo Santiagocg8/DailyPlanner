@@ -11,9 +11,11 @@
 │  │  Server  │──▶│  Planner (raíz)                  │    │
 │  │  (SSR)   │   │   ├─ usePlanner        ──┐       │    │
 │  └──────────┘   │   ├─ usePantry         ──┤──▶ Supabase Realtime
+│                 │   ├─ useOvertime       ──┤       │    │
 │                 │   ├─ useCurrentPerson  ──┘       │    │
 │                 │   ├─ DayView / WeekView / Month  │    │
 │                 │   ├─ TaskDialog                  │    │
+│                 │   ├─ OvertimePanel               │    │
 │                 │   └─ AdminPanel (solo admins)    │    │
 │                 └──────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────┘
@@ -23,7 +25,9 @@
 │  /api/food-     │──▶ OpenRouter│      Supabase          │
 │  suggestions    │   (LLM)      │  tables: people,       │
 └─────────────────┘              │  categories, tasks,    │
-                                 │  pantry_items          │
+                                 │  pantry_items,         │
+                                 │  overtime_entries,     │
+                                 │  overtime_settlements  │
                                  └────────────────────────┘
 ```
 
@@ -80,6 +84,8 @@ Responsabilidades: renderizado, interacción de usuario, composición visual.
 components/
 ├── admin/
 │   └── AdminPanel.tsx        # Modal con tabs: Personas · Grupos · Despensa
+├── overtime/
+│   └── OvertimePanel.tsx     # Modal de horas extras: quincena, liquidación e historial
 ├── people/
 │   └── PersonPicker.tsx      # Selección de perfil al arrancar
 ├── planner/
@@ -105,14 +111,16 @@ Responsabilidades: acceso a datos, estado compartido, tipos, utilidades puras.
 
 ```
 lib/
-├── types.ts           # Contratos de dominio (Person, Task, Category, PantryItem…)
+├── types.ts           # Contratos de dominio (Person, Task, Category, PantryItem, OvertimeEntry…)
 ├── supabase.ts        # Cliente Supabase singleton (null cuando no hay env vars)
 ├── usePlanner.ts      # Hook principal: estado de tasks/people/categories + CRUD
 ├── usePantry.ts       # Hook de despensa: estado de ingredientes + CRUD
+├── useOvertime.ts     # Hook de horas extras: registros, liquidaciones + CRUD
 ├── useCurrentPerson.ts# Hook de sesión: perfil activo por dispositivo (localStorage)
 ├── localStore.ts      # Implementación localStorage como fallback de Supabase
 ├── pantry.ts          # Datos estáticos: perfiles de Alicia y familia (fallback IA)
-├── time.ts            # Cálculos de fecha/hora + constantes de timeline
+├── overtime.ts        # Lógica pura de horas extras: pendientes, arrastre, totales (en horas)
+├── time.ts            # Cálculos de fecha/hora, quincenas + constantes de timeline
 └── utils.ts           # cn() (Tailwind merge), readableTextColor()
 ```
 
@@ -145,15 +153,15 @@ Esto permite **desarrollo sin credenciales** y **uso sin internet**, con degrada
 
 ### Canales Realtime
 
-Cada instancia de `usePantry` genera un **nombre de canal único** para evitar colisiones cuando el hook se monta en múltiples lugares simultáneamente:
+`usePantry` y `useOvertime` generan un **nombre de canal único** por instancia para evitar colisiones cuando el hook se monta en múltiples lugares simultáneamente:
 
 ```ts
-const channelId = useRef(`pantry-changes-${Math.random().toString(36).slice(2)}`);
+const channelId = `pantry-changes-${useId()}`;
 ```
 
 `usePlanner` usa el canal fijo `"planner-changes"` porque solo se instancia una vez (en `Planner.tsx`).
 
-**Regla:** si un hook nuevo crea un canal Realtime y puede montarse más de una vez, debe usar nombre único con `useRef`.
+**Regla:** si un hook nuevo crea un canal Realtime y puede montarse más de una vez, debe usar nombre único con `useId()` (no `Math.random()`, que es impuro en render).
 
 ---
 
@@ -165,6 +173,8 @@ const channelId = useRef(`pantry-changes-${Math.random().toString(36).slice(2)}`
 | `categories` | `id`, `name`, `color` | Grupos de tareas |
 | `tasks` | `id`, `title`, `scheduled_at`, `duration_min`, `person_id`, `category_id`, `status`, `notes`, `series_id` | `status`: pending / done / postponed. `series_id` agrupa las ocurrencias de una tarea recurrente (null = tarea suelta) |
 | `pantry_items` | `id`, `name`, `is_baby_safe`, `is_fruit` | Despensa |
+| `overtime_entries` | `id`, `worked_on`, `hours`, `notes`, `settlement_id` | Horas extras de un día (registro único de la empleada, sin persona asociada). `settlement_id` null = pendiente; se arrastra a la quincena siguiente |
+| `overtime_settlements` | `id`, `period_start`, `period_end`, `total_hours`, `settled_by` | Pago cerrado de una quincena. Al borrarlo, sus registros vuelven a pendientes (`on delete set null`) |
 
 ---
 
@@ -176,7 +186,10 @@ Todo el SQL vive en `supabase/`:
 supabase/
 ├── schema.sql              # Baseline completo: recrea la BD desde cero (instalación nueva)
 └── migrations/
-    └── 0001_add_series_id_to_tasks.sql   # Cambios incrementales, uno por archivo
+    ├── 0001_add_series_id_to_tasks.sql   # Cambios incrementales, uno por archivo
+    ├── 0002_backfill_series_id.sql
+    ├── 0003_overtime.sql
+    └── 0004_overtime_simplify.sql
 ```
 
 - **`schema.sql`** refleja siempre el **estado final** del esquema. Se ejecuta una sola vez al aprovisionar un proyecto Supabase nuevo.
@@ -270,7 +283,7 @@ Los hooks recargan todos los datos en cada evento Realtime. Es simple y correcto
 |---|---|
 | Nueva entidad de datos | `lib/types.ts` + tabla Supabase + `lib/use<Entidad>.ts` |
 | Nueva vista del planner | `components/planner/` |
-| Pantalla independiente nueva | `components/<nombre>/` + nueva carpeta en `app/` si necesita ruta |
+| Pantalla independiente nueva | `components/<nombre>/` + nueva carpeta en `app/` si necesita ruta (ej: `components/overtime/`, montado como modal desde `Planner`) |
 | Componente UI reutilizable | `components/ui/` |
 | Lógica de negocio / cálculos | `lib/<nombre>.ts` — archivo propio si supera ~50 líneas |
 | Nueva ruta de API | `app/api/<nombre>/route.ts` |
@@ -291,7 +304,7 @@ Los hooks recargan todos los datos en cada evento Realtime. Es simple y correcto
 - [ ] Tipos nuevos o modificados documentados en `lib/types.ts`
 - [ ] Ningún componente accede a Supabase directamente
 - [ ] Hook nuevo maneja `supabase === null`
-- [ ] Canal Realtime nuevo usa nombre único con `useRef`
+- [ ] Canal Realtime nuevo usa nombre único con `useId()`
 - [ ] Estilos usan variables CSS del tema
 - [ ] `npm run lint` limpio
 - [ ] Probado manualmente en las vistas afectadas

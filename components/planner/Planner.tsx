@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Wifi, WifiOff, Settings } from "lucide-react";
+import { Plus, Wifi, WifiOff, Settings, Clock } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/Button";
 import { usePlanner } from "@/lib/usePlanner";
@@ -16,6 +16,7 @@ import { MonthView } from "./MonthView";
 import { TaskDialog } from "./TaskDialog";
 import { TaskPreviewSheet } from "./TaskPreviewSheet";
 import { AdminPanel } from "@/components/admin/AdminPanel";
+import { OvertimePanel } from "@/components/overtime/OvertimePanel";
 import { PersonPicker } from "@/components/people/PersonPicker";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ export function Planner() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [overtimeOpen, setOvertimeOpen] = useState(false);
   const [previewTask, setPreviewTask] = useState<Task | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // Edición pendiente de una tarea de serie: se pregunta el alcance antes de guardar.
@@ -173,6 +175,15 @@ export function Planner() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setOvertimeOpen(true)}
+              title="Registrar y liquidar horas extras"
+            >
+              <Clock className="h-4 w-4" />
+              <span className="hidden sm:inline">Horas</span>
+            </Button>
             {currentPerson?.is_admin && (
               <Button
                 variant="outline"
@@ -312,6 +323,12 @@ export function Planner() {
           onDeleteCategory={planner.deleteCategory}
         />
       )}
+
+      <OvertimePanel
+        open={overtimeOpen}
+        onClose={() => setOvertimeOpen(false)}
+        currentPerson={currentPerson}
+      />
 
       <TaskPreviewSheet
         open={previewTask !== null}

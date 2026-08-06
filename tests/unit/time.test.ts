@@ -7,6 +7,12 @@ import {
   isTaskActive,
   headerLabel,
   timelineHours,
+  toDateKey,
+  parseDateKey,
+  fortnightFor,
+  shiftFortnight,
+  fortnightLabel,
+  formatDuration,
   DAY_START_HOUR,
   DAY_END_HOUR,
   HOUR_HEIGHT,
@@ -160,5 +166,121 @@ describe("headerLabel", () => {
     const label = headerLabel("month", new Date(2024, 5, 1));
     expect(label.toLowerCase()).toContain("junio");
     expect(label).toContain("2024");
+  });
+});
+
+describe("toDateKey / parseDateKey", () => {
+  it("convierte un Date a clave local yyyy-MM-dd", () => {
+    expect(toDateKey(new Date(2026, 7, 5))).toBe("2026-08-05");
+  });
+
+  it("parseDateKey devuelve el mismo día en hora local (no corre por UTC)", () => {
+    const d = parseDateKey("2026-08-05");
+    expect(d.getFullYear()).toBe(2026);
+    expect(d.getMonth()).toBe(7);
+    expect(d.getDate()).toBe(5);
+  });
+
+  it("es reversible", () => {
+    expect(toDateKey(parseDateKey("2026-01-31"))).toBe("2026-01-31");
+  });
+});
+
+describe("fortnightFor", () => {
+  it("el día 1 cae en la primera quincena", () => {
+    const f = fortnightFor(new Date(2026, 7, 1));
+    expect(toDateKey(f.start)).toBe("2026-08-01");
+    expect(toDateKey(f.end)).toBe("2026-08-15");
+  });
+
+  it("el día 15 sigue siendo la primera quincena", () => {
+    expect(toDateKey(fortnightFor(new Date(2026, 7, 15)).end)).toBe("2026-08-15");
+  });
+
+  it("el día 16 abre la segunda quincena", () => {
+    const f = fortnightFor(new Date(2026, 7, 16));
+    expect(toDateKey(f.start)).toBe("2026-08-16");
+    expect(toDateKey(f.end)).toBe("2026-08-31");
+  });
+
+  it("el último día del mes cae en la segunda quincena", () => {
+    expect(toDateKey(fortnightFor(new Date(2026, 7, 31)).start)).toBe("2026-08-16");
+  });
+
+  it("cierra en 30 los meses de 30 días", () => {
+    expect(toDateKey(fortnightFor(new Date(2026, 3, 20)).end)).toBe("2026-04-30");
+  });
+
+  it("cierra en 28 en febrero de año no bisiesto", () => {
+    expect(toDateKey(fortnightFor(new Date(2026, 1, 20)).end)).toBe("2026-02-28");
+  });
+
+  it("cierra en 29 en febrero de año bisiesto", () => {
+    expect(toDateKey(fortnightFor(new Date(2024, 1, 20)).end)).toBe("2024-02-29");
+  });
+
+  it("cierra en 31 en diciembre", () => {
+    expect(toDateKey(fortnightFor(new Date(2026, 11, 31)).end)).toBe("2026-12-31");
+  });
+});
+
+describe("shiftFortnight", () => {
+  it("avanza de la primera a la segunda quincena del mismo mes", () => {
+    const f = shiftFortnight(fortnightFor(new Date(2026, 7, 5)), 1);
+    expect(toDateKey(f.start)).toBe("2026-08-16");
+    expect(toDateKey(f.end)).toBe("2026-08-31");
+  });
+
+  it("avanza de la segunda quincena al mes siguiente", () => {
+    const f = shiftFortnight(fortnightFor(new Date(2026, 7, 20)), 1);
+    expect(toDateKey(f.start)).toBe("2026-09-01");
+    expect(toDateKey(f.end)).toBe("2026-09-15");
+  });
+
+  it("retrocede cruzando de enero a diciembre del año anterior", () => {
+    const f = shiftFortnight(fortnightFor(new Date(2026, 0, 5)), -1);
+    expect(toDateKey(f.start)).toBe("2025-12-16");
+    expect(toDateKey(f.end)).toBe("2025-12-31");
+  });
+
+  it("avanza cruzando de diciembre a enero del año siguiente", () => {
+    const f = shiftFortnight(fortnightFor(new Date(2026, 11, 20)), 1);
+    expect(toDateKey(f.start)).toBe("2027-01-01");
+  });
+
+  it("desplazar y volver devuelve la quincena original", () => {
+    const original = fortnightFor(new Date(2026, 1, 20));
+    const back = shiftFortnight(shiftFortnight(original, 3), -3);
+    expect(toDateKey(back.start)).toBe(toDateKey(original.start));
+    expect(toDateKey(back.end)).toBe(toDateKey(original.end));
+  });
+});
+
+describe("fortnightLabel", () => {
+  it("describe el rango y el mes de la primera quincena", () => {
+    const label = fortnightLabel(fortnightFor(new Date(2026, 7, 5)));
+    expect(label).toBe("1 – 15 de agosto 2026");
+  });
+
+  it("usa el último día real del mes en la segunda quincena", () => {
+    expect(fortnightLabel(fortnightFor(new Date(2026, 1, 20)))).toBe("16 – 28 de febrero 2026");
+  });
+});
+
+describe("formatDuration", () => {
+  it("muestra horas y minutos", () => {
+    expect(formatDuration(150)).toBe("2 h 30 min");
+  });
+
+  it("omite los minutos en horas exactas", () => {
+    expect(formatDuration(120)).toBe("2 h");
+  });
+
+  it("muestra solo minutos por debajo de una hora", () => {
+    expect(formatDuration(45)).toBe("45 min");
+  });
+
+  it("muestra 0 min cuando no hay tiempo", () => {
+    expect(formatDuration(0)).toBe("0 min");
   });
 });

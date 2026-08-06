@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { format } from "date-fns";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { DrumPicker } from "@/components/ui/DrumPicker";
@@ -9,6 +8,7 @@ import type { Category, PantryItem, Person, Task, TaskInput } from "@/lib/types"
 import { cn } from "@/lib/utils";
 import { ALICIA_PROFILE } from "@/lib/pantry";
 import { newId } from "@/lib/localStore";
+import { formatDuration, toDateKey } from "@/lib/time";
 
 interface TaskDialogProps {
   open: boolean;
@@ -30,11 +30,6 @@ const inputClass =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--ring)]";
 const labelClass = "block text-xs font-medium text-[var(--muted)] mb-1";
 
-/** Convierte un Date a string para <input type="date"> (yyyy-MM-dd). */
-function toDateInput(d: Date): string {
-  return format(d, "yyyy-MM-dd");
-}
-
 /** Redondea los minutos de un Date al múltiplo de 5 más cercano. */
 function snapToFive(d: Date): { hour: number; minute: number } {
   let minute = Math.round(d.getMinutes() / 5) * 5;
@@ -44,15 +39,6 @@ function snapToFive(d: Date): { hour: number; minute: number } {
     hour = (hour + 1) % 24;
   }
   return { hour, minute };
-}
-
-/** Formatea una duración en minutos como "1 h 30 min". */
-function formatDuration(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  if (h && m) return `${h} h ${m} min`;
-  if (h) return `${h} h`;
-  return `${m} min`;
 }
 
 const FOOD_KEYWORDS = [
@@ -128,7 +114,7 @@ export function TaskDialog({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [date, setDate] = useState(toDateInput(defaultDate));
+  const [date, setDate] = useState(toDateKey(defaultDate));
   const [hour, setHour] = useState(0);
   const [minute, setMinute] = useState(0);
   const [duration, setDuration] = useState(30);
@@ -199,7 +185,7 @@ export function TaskDialog({
       const snapped = snapToFive(d);
       setTitle(task.title);
       setNotes(task.notes ?? "");
-      setDate(toDateInput(d));
+      setDate(toDateKey(d));
       setHour(snapped.hour);
       setMinute(snapped.minute);
       setDuration(task.duration_min);
@@ -212,7 +198,7 @@ export function TaskDialog({
       const snapped = snapToFive(defaultDate);
       setTitle("");
       setNotes("");
-      setDate(toDateInput(defaultDate));
+      setDate(toDateKey(defaultDate));
       setHour(snapped.hour);
       setMinute(snapped.minute);
       setDuration(30);
@@ -377,7 +363,7 @@ export function TaskDialog({
                   if (e.target.checked && !recurUntil) {
                     const d = new Date(date);
                     d.setDate(d.getDate() + 28);
-                    setRecurUntil(toDateInput(d));
+                    setRecurUntil(toDateKey(d));
                   }
                 }}
                 className="h-4 w-4 rounded accent-[var(--primary)]"

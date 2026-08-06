@@ -39,5 +39,36 @@ export interface PantryItem {
   created_at: string;
 }
 
+/**
+ * Horas extras trabajadas en un día concreto. El registro es único para la
+ * empleada de la casa, así que no lleva persona asociada.
+ *
+ * Está PENDIENTE de pago mientras `settlement_id` sea null; al liquidarse queda
+ * ligada a esa liquidación y deja de sumar al total por pagar.
+ */
+export interface OvertimeEntry {
+  id: string;
+  worked_on: string; // fecha local en formato yyyy-MM-dd (sin hora)
+  hours: number; // horas enteras, como aparecen en el recibo de pago
+  notes: string | null;
+  /** Liquidación que la pagó; null = pendiente (se arrastra a la próxima quincena). */
+  settlement_id: string | null;
+  created_at: string;
+}
+
+/** Datos para crear/editar un registro de horas (sin campos generados). */
+export type OvertimeEntryInput = Omit<OvertimeEntry, "id" | "created_at">;
+
+/** Pago de horas extras cerrado sobre una quincena. */
+export interface OvertimeSettlement {
+  id: string;
+  period_start: string; // yyyy-MM-dd
+  period_end: string; // yyyy-MM-dd
+  total_hours: number;
+  /** Quién liquidó; null si esa persona fue eliminada después. */
+  settled_by: string | null;
+  settled_at: string;
+}
+
 export type ColorMode = "person" | "category";
 export type ViewMode = "day" | "week" | "month";
